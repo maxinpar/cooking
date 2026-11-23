@@ -21,6 +21,7 @@ function init(db) {
     db.prepare("CREATE TABLE IF NOT EXISTS votes (dish TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0)"),
     db.prepare("CREATE TABLE IF NOT EXISTS daily (ip TEXT, day TEXT, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (ip, day))"),
     db.prepare("CREATE TABLE IF NOT EXISTS ballots (ip TEXT, dish TEXT, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (ip, dish))"),
+    db.prepare("CREATE TABLE IF NOT EXISTS log (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, dish TEXT NOT NULL, ip TEXT NOT NULL)"),
   ]);
   return ready;
 }
@@ -60,9 +61,10 @@ export default {
         .first();
       if (!voter) return json({ error: `You have used today's ${LIMIT} votes`, remaining: 0 }, 429);
 
-      const [row, , voters] = await env.DB.batch([
+      const [row, , , voters] = await env.DB.batch([
         env.DB.prepare("INSERT INTO votes (dish, n) VALUES (?, 1) ON CONFLICT(dish) DO UPDATE SET n = n + 1 RETURNING n").bind(String(dish)),
         env.DB.prepare("INSERT INTO ballots (ip, dish, n) VALUES (?, ?, 1) ON CONFLICT(ip, dish) DO UPDATE SET n = n + 1").bind(ip, String(dish)),
+        env.DB.prepare("INSERT INTO log (ts, dish, ip) VALUES (?, ?, ?)").bind(new Date().toISOString(), String(dish), ip),
         env.DB.prepare("SELECT COUNT(*) AS n FROM ballots WHERE dish = ?").bind(String(dish)),
       ]);
       return json({ votes: row.results[0].n, voters: voters.results[0].n, remaining: LIMIT - voter.n });
